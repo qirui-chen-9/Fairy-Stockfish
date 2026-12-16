@@ -1,6 +1,6 @@
 # fairyground with its server and a native Fairy-Stockfish, in hosted mode:
 # the server only runs the bundled engine (see FAIRYGROUND_HOSTED in
-# src/js/server.js). Used by the Hugging Face Space (port 7860).
+# src/js/server.js). Serves on port 7860, e.g. for a Docker host.
 #   docker build -t fairyground . && docker run -p 7860:7860 fairyground
 
 FROM debian:bookworm-slim AS engine

@@ -1,6 +1,7 @@
 name: Hugging Face Space
-# Uploads this repository to a Docker Space, which builds the Dockerfile:
-# fairyground with server.js in hosted mode and a native Fairy-Stockfish.
+# Builds the site and uploads public/ to a Static Space (free), so it runs in
+# the browser only, like GitHub Pages: the native engine server (Dockerfile)
+# needs a Docker Space, which is not free.
 # Needs, in the GitHub repository settings:
 #   Secrets and variables > Actions > Secrets: HF_TOKEN (a write token)
 #   Secrets and variables > Actions > Variables: HF_SPACE (e.g. user/fairyground)
@@ -19,6 +20,12 @@ jobs:
     if: vars.HF_SPACE != ''
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -29,22 +36,36 @@ jobs:
           HF_SPACE: ${{ vars.HF_SPACE }}
         run: |
           # The Space reads its settings from the front matter of README.md.
-          {
-            printf -- '---\ntitle: Fairyground\nemoji: ♟️\ncolorFrom: indigo\ncolorTo: green\nsdk: docker\napp_port: 7860\npinned: false\n---\n\n'
-            cat README.md
-          } > README.space.md
-          mv README.space.md README.md
+          # The headers let the multi-threaded engine run; the service worker
+          # adds them too where a host does not.
+          cat > public/README.md <<'EOF'
+          ---
+          title: Fairyground
+          emoji: ♟️
+          colorFrom: indigo
+          colorTo: green
+          sdk: static
+          pinned: false
+          custom_headers:
+            cross-origin-embedder-policy: require-corp
+            cross-origin-opener-policy: same-origin
+            cross-origin-resource-policy: cross-origin
+          ---
+
+          Fairy-Stockfish playground with the Area 51 Army variants.
+          Source: https://github.com/qirui-chen-9/Fairy-Stockfish/tree/Area-51-Army
+          EOF
           python - <<'EOF'
           import os
           from huggingface_hub import HfApi
           api = HfApi(token=os.environ["HF_TOKEN"])
           space = os.environ["HF_SPACE"]
-          api.create_repo(space, repo_type="space", space_sdk="docker", exist_ok=True)
+          api.create_repo(space, repo_type="space", space_sdk="static", exist_ok=True)
           api.upload_folder(
               repo_id=space,
               repo_type="space",
-              folder_path=".",
-              ignore_patterns=[".git/*", ".github/*"],
+              folder_path="public",
+              ignore_patterns=["_headers", "serve.json"],
               delete_patterns=["*"],
               commit_message=f"Sync {os.environ['GITHUB_SHA'][:8]} from GitHub",
           )
