@@ -976,6 +976,32 @@ function sanOf(st, entry) {
   return san;
 }
 
+// What the squares hide: the piece under a UFO when the UFO is shown, or the
+// UFO over a piece when the piece is shown. [{ square, letter, color }] with
+// the piece letter and colour of the hidden thing, for a badge on the board.
+export function hiddenMarkers(fen) {
+  const st = parseFen(fen);
+  if (!st) {
+    return [];
+  }
+  const markers = [];
+  for (const u of st.ufos) {
+    const ground = st.g[u.sq];
+    if (!ground) {
+      continue;
+    }
+    const hidden = ufoShown(st, u.sq)
+      ? { letter: gridLetter(ground), color: ground.c }
+      : { letter: u.cargo ? "V" : "U", color: u.c };
+    markers.push({
+      square: squareName(u.sq),
+      letter: hidden.letter.toLowerCase(),
+      color: hidden.color == WHITE ? "white" : "black",
+    });
+  }
+  return markers;
+}
+
 // ------------------------------------------------------------- engine -----
 
 // The position as a normal chess engine sees it: no UFO, the Egg is a pawn.

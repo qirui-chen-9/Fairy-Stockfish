@@ -1999,6 +1999,7 @@ function initBoard(variant) {
     notation: dropdownBoardCoordinate.selectedIndex,
   };
   chessground = Chessground(chessgroundEl, config, pocketTopEl, pocketBottomEl);
+  watchArea51Markers();
   chessground_mini = Chessground(
     chessgroundMiniEl,
     configmini,
@@ -2136,6 +2137,103 @@ function rerenderChessgroundPockets(falsefen) {
   }
 }
 
+// In the Area 51 variants a UFO and a piece can share a square. The board
+// shows one of them; a badge in the corner of the square shows the other.
+let area51markerfen = "";
+let area51observer = null;
+
+function drawArea51Markers() {
+  let layer = chessgroundEl.querySelector(".area51-markers");
+  if (!area51.isVariant(board.variant())) {
+    if (layer) {
+      layer.remove();
+    }
+    return;
+  }
+  const container = chessgroundEl.querySelector("cg-container");
+  if (!container) {
+    return;
+  }
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.className = "area51-markers";
+    Object.assign(layer.style, {
+      position: "absolute",
+      inset: "0",
+      pointerEvents: "none",
+      zIndex: "3",
+    });
+    container.appendChild(layer);
+  }
+  layer.replaceChildren();
+  const white = chessground.state.orientation == "white";
+  for (const marker of area51.hiddenMarkers(area51markerfen)) {
+    const file = marker.square.charCodeAt(0) - "a".charCodeAt(0);
+    const rank = parseInt(marker.square.substring(1)) - 1;
+    const col = white ? file : 7 - file;
+    const row = white ? 7 - rank : rank;
+    const badge = document.createElement("piece");
+    badge.className = `${marker.letter}-piece ${marker.color}`;
+    Object.assign(badge.style, {
+      position: "absolute",
+      left: `${(col + 0.6) * 12.5}%`,
+      top: `${(row + 0.02) * 12.5}%`,
+      width: "4.8%",
+      height: "4.8%",
+      transform: "none",
+      backgroundSize: "contain",
+      backgroundColor:
+        marker.color == "white"
+          ? "rgba(40,44,48,0.8)"
+          : "rgba(255,255,255,0.85)",
+      borderRadius: "50%",
+      boxShadow: "0 0 0 1px rgba(0,0,0,0.5)",
+    });
+    layer.appendChild(badge);
+  }
+}
+
+// Keeps the badges in step with the board: they are redrawn whenever a
+// position is shown or the board is flipped or rebuilt.
+function watchArea51Markers() {
+  const set = chessground.set.bind(chessground);
+  chessground.set = (config) => {
+    set(config);
+    if (config && typeof config.fen == "string") {
+      const fen = config.fen.trim();
+      const current = board.fen();
+      area51markerfen =
+        fen.split(" ").length >= 7
+          ? fen
+          : fen.split(" ")[0] == current.split(" ")[0]
+            ? current
+            : "";
+      drawArea51Markers();
+    } else if (config && config.orientation) {
+      drawArea51Markers();
+    }
+  };
+  const toggle = chessground.toggleOrientation.bind(chessground);
+  chessground.toggleOrientation = () => {
+    toggle();
+    drawArea51Markers();
+  };
+  area51markerfen = board.fen();
+  drawArea51Markers();
+  if (area51observer) {
+    area51observer.disconnect();
+  }
+  area51observer = new MutationObserver(() => {
+    if (
+      area51.isVariant(board.variant()) &&
+      !chessgroundEl.querySelector(".area51-markers")
+    ) {
+      drawArea51Markers();
+    }
+  });
+  area51observer.observe(chessgroundEl, { childList: true, subtree: true });
+}
+
 function redrawChessground(customFEN) {
   closePromotionChoice();
   let fenBoard = "";
@@ -2177,6 +2275,7 @@ function redrawChessground(customFEN) {
     turnColor: chessground.state.turnColor,
   };
   chessground = Chessground(chessgroundEl, config, pocketTopEl, pocketBottomEl);
+  watchArea51Markers();
   chessground.state.drawable.brushes.black = {
     key: "black",
     color: "#000000",
@@ -7293,7 +7392,9 @@ function updateChessground(showresult) {
   const boardfenvallist = boardfenval.split(" ");
   currentBoardFen.textContent = boardfenval;
 
-  if (boardfenvallist.length == 7) {
+  // The 7th field is the check count of n-check variants (Area 51 variants
+  // use it for their hidden state).
+  if (boardfenvallist.length == 7 && !area51.isVariant(board.variant())) {
     const checknums = boardfenvallist[4].split("+");
     pcheckCounts.textContent = `First mover remaining checks: ${checknums[1]} ·········· Second mover remaining checks: ${checknums[0]}`;
     pcheckCounts.hidden = false;
