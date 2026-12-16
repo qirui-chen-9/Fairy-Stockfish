@@ -12,6 +12,10 @@ To get a one-click-to-run version, you can download the executables in the [Late
 
 The artifacts may be expired if the latest build happened long ago. In this case please raise an issue to tell maintainers of this repository to re-run build actions.
 
+## Area 51 Army
+
+How to play the Area 51 Army and Area 51 Mirror variants, in Chinese: [Area 51 Army 玩法说明（中文）](README-Area51.zh-CN.md)
+
 ## Usage (Developers)
 
 _**Installation**_ and _**Run Application**_ show the process to install a development environment.
