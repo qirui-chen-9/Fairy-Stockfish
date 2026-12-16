@@ -89,6 +89,34 @@
           });
         });
       }
+      // Hosts without COOP/COEP headers (e.g. GitHub Pages) get them from the
+      // service worker, which only applies once it controls the page. In that
+      // case register it at once and reload a single time; the browser
+      // support check below waits for this instead of showing an error.
+      window.fairygroundIsolationPending =
+        !window.crossOriginIsolated &&
+        window.isSecureContext &&
+        "serviceWorker" in navigator &&
+        location.protocol === "https:" &&
+        !sessionStorage.getItem("fairyground-coi-reload");
+      if (window.fairygroundIsolationPending) {
+        const reloadOnce = () => {
+          sessionStorage.setItem("fairyground-coi-reload", "1");
+          location.reload();
+        };
+        if (navigator.serviceWorker.controller) {
+          reloadOnce();
+        } else {
+          navigator.serviceWorker.addEventListener(
+            "controllerchange",
+            reloadOnce,
+          );
+          navigator.serviceWorker.register("./sw.js").catch((err) => {
+            console.warn("Service worker registration failed:", err);
+            reloadOnce();
+          });
+        }
+      }
     </script>
     <script src="gif.js" defer></script>
     <script src="bundle.js" defer></script>
@@ -11906,7 +11934,9 @@
       };
 
       const support_condition = isSupported();
-      if (!support_condition.supported) {
+      if (!support_condition.supported && window.fairygroundIsolationPending) {
+        // The page reloads once the service worker is in control.
+      } else if (!support_condition.supported) {
         let query = new URLSearchParams();
         query.append("title", "Browser Not Supported");
         query.append(

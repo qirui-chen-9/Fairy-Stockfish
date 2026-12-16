@@ -6,6 +6,10 @@
  *  - Everything else on the same origin (engine, WASM, scripts, themes,
  *    piece and board graphics): cache first, updated in the background.
  * Cross-origin requests (fonts) are left to the browser.
+ *
+ * Every same-origin response also gets the cross-origin isolation headers
+ * (COOP/COEP), so the multi-threaded engine works on hosts that cannot set
+ * response headers themselves, such as GitHub Pages.
  */
 const CACHE_NAME = "fairyground-v1";
 const PRECACHE = [
@@ -46,6 +50,21 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function withIsolation(response) {
+  if (!response || response.status === 0) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  headers.set("Cross-Origin-Opener-Policy", "same-origin");
+  headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+  headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 function isHTMLRequest(request) {
   return (
     request.mode === "navigate" ||
@@ -77,7 +96,8 @@ self.addEventListener("fetch", (event) => {
           caches
             .match(request)
             .then((cached) => cached || caches.match("./index.html")),
-        ),
+        )
+        .then(withIsolation),
     );
     return;
   }
@@ -95,7 +115,7 @@ self.addEventListener("fetch", (event) => {
           return response;
         })
         .catch(() => cached);
-      return cached || network;
+      return Promise.resolve(cached || network).then(withIsolation);
     }),
   );
 });
