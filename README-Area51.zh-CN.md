@@ -4,9 +4,15 @@ Area 51 Army 是一个非对称国际象棋变体：白方是一支外星人军�
 
 另有一个变体 **Area 51 Mirror**：黑白双方都用外星人军队，规则完全相同，见文末的 [Area 51 Mirror](#area-51-mirror) 一节。
 
+## 在线试玩
+
+不用安装，直接打开 Hugging Face 上的在线版：<https://qiruichen-fairyground.static.hf.space>
+
+在线版在浏览器里运行，Area 51 engine 和 Fairy-Stockfish（WebAssembly）都能用，但不能加载本地编译的引擎（Local Binary Engine Mode）。请直接打开上面的链接，不要在 huggingface.co 的 Space 页面里玩，那里引擎可能无法启动。
+
 ## 开始一局
 
-1. 启动网站（例如 `npm run debug-build` 后运行 `node server.js`，打开 <http://localhost:5015>）。
+1. 打开在线版，或者在本地启动网站（例如 `npm run debug-build` 后运行 `node server.js`，打开 <http://localhost:5015>）。
 2. 在变体下拉框中选择 **Area 51 Army**（在 Asymmetric Variants 分类里）或 **Area 51 Mirror**（在 Fairy Variants 分类里）。
 3. 点击 **New game**，为白方和黑方分别选择 Player：
    - **You**：自己下；
