@@ -219,6 +219,8 @@ orda|Asymmetric Variants|Orda Chess|Asymmetric variant where one army has pieces
 synochess|Asymmetric Variants|Syno Chess|Asymmetric East vs. West variant which pits the western Chess army against a Xiangqi and Janggi-styled army.|
 shinobi|Asymmetric Variants|Shinobi Chess|Asymmetric variant which pits the western Chess army against a drop-based, Shogi-styled army.|https://vchess.club/#/variants/Shinobi
 shinobiplus|Asymmetric Variants|Shinobi+|More balanced version of Shinobi Chess.|https://www.pychess.org/variants/shinobiplus
+area51|Asymmetric Variants|Area 51 Army|White plays an Area 51 alien army (Clones, Maws, Watchers, UFOs and an Egg that hatches into an Overlord), each with a special power, against normal Black chess.|https://www.youtube.com/watch?v=nEnsCuYNKS4
+area51mirror|Fairy Variants|Area 51 Mirror|Both sides play the Area 51 alien army (Clones, Maws, Watchers, UFOs and an Egg that hatches into an Overlord), each with a special power.|https://www.youtube.com/watch?v=nEnsCuYNKS4
 empire|Asymmetric Variants|Empire Chess|Asymmetric variant where one army has pieces that move like queens but capture as usual.|https://vchess.club/#/variants/Empire
 spartan|Asymmetric Variants|Spartan|Asymmetric Spartans vs. Persians variant.|https://www.chessvariants.com/rules/spartan-chess
 horde|Asymmetric Variants|Horde|Lots of pawns VS chess army. White wins when checkmating black while black wins when capturing all white pieces.|https://en.wikipedia.org/wiki/Dunsany%27s_Chess#Horde_Chess

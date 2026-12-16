@@ -1555,6 +1555,12 @@ class Engine {
     }
     //console.log(`Send ${this.Color}: ${Message}`);
     //console.log(Error());
+    if (window.fairyground && window.fairyground.EngineCommandFilter) {
+      Message = window.fairyground.EngineCommandFilter(
+        Message,
+        `${this.ID}${this.Color}`,
+      );
+    }
     if (typeof this.SendMessageCallBack == "function") {
       this.SendMessageCallBack(Message);
     }

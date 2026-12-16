@@ -4380,6 +4380,9 @@
               (_stockfish) => {
                 stockfish = _stockfish;
                 window.stockfish = _stockfish;
+                const postToEngine = stockfish.postMessage.bind(stockfish);
+                stockfish.postMessage = (cmd) =>
+                  postToEngine(area51EngineCommand(cmd, "wasm"));
                 stockfish_state = "READY";
                 stockfish.addMessageListener((line) => {
                   if (
@@ -4436,9 +4439,11 @@
                   }
                   m.redraw();
                 });
-                whenBundleReady(() => {
-                  loadMyVariantsIntoEngine();
-                  getVariants();
+                loadBundledVariantsIntoEngine().then(() => {
+                  whenBundleReady(() => {
+                    loadMyVariantsIntoEngine();
+                    getVariants();
+                  });
                 });
               },
               (err) => {
@@ -4690,6 +4695,7 @@
           depth: 8,
           nodes: 4,
           movetime: 2,
+          area51time: 3,
         };
         const game_black = {
           player: "fsf",
@@ -4697,6 +4703,7 @@
           depth: 8,
           nodes: 4,
           movetime: 2,
+          area51time: 3,
         };
         let game_games = 1;
         let game_continue = false;
@@ -4877,6 +4884,64 @@
             ),
           );
         };
+        // Area 51 Army is played by rules that Fairy-Stockfish does not have, so
+        // engines only see a normal chess position (the Egg is a pawn, the
+        // UFOs are invisible) and may only choose among the real legal moves.
+        // Keyed by sender, as the engines may be sent different positions.
+        const area51_positions = new Map();
+        const area51EngineCommand = (cmd, sender) => {
+          const api = window.fairyground && window.fairyground.Area51;
+          const variantDropdown = $("#dropdown-variant");
+          if (
+            !api ||
+            typeof cmd != "string" ||
+            !variantDropdown ||
+            !api.isVariant(variantDropdown.value)
+          ) {
+            return cmd;
+          }
+          if (cmd.startsWith("position ")) {
+            const match = cmd.match(
+              /^position (?:fen (.+?)|startpos)(?: moves(?: (.*))?)?\s*$/,
+            );
+            if (!match) {
+              return cmd;
+            }
+            try {
+              const board = new api.Area51Board(
+                match[1] || api.startingFen(variantDropdown.value),
+                variantDropdown.value,
+              );
+              board.pushMoves(match[2] || "");
+              area51_positions.set(sender, board);
+              return `position fen ${api.toEngineFen(board.fen())}`;
+            } catch (e) {
+              console.warn("Cannot show the position to the engine:", e);
+              return cmd;
+            }
+          }
+          const board = area51_positions.get(sender);
+          if (cmd.startsWith("go") && board && board.legalMoves() != "") {
+            return `${cmd} searchmoves ${board.legalMoves()}`;
+          }
+          return cmd;
+        };
+        window.fairyground.EngineCommandFilter = area51EngineCommand;
+
+        // Loads the variants bundled with fairyground into the engine.
+        // ffish.js loads them in main.js.
+        const loadBundledVariantsIntoEngine = () =>
+          fetch("./builtin-variants.ini")
+            .then((res) => (res.ok ? res.text() : ""))
+            .then((ini) => {
+              if (!ini) {
+                return;
+              }
+              const filename = "/fairyground-builtin-variants.ini";
+              stockfish.FS.writeFile(filename, ini);
+              stockfish.postMessage(`load ${filename}`);
+            })
+            .catch((e) => console.warn("Cannot load the bundled variants:", e));
         // The saved variants are read by bundle.js, which may still load.
         const whenBundleReady = (callback) => {
           if (myVariantsApi() || document.readyState != "loading") {
@@ -5721,6 +5786,10 @@
           100, 200, 500, 1000, 2000, 5000, 10000, 20000, 30000, 60000, 120000,
           300000,
         ];
+        // Thinking time per move of the Area 51 engine (area51Search.js).
+        const area51TimeSteps = [
+          500, 1000, 2000, 3000, 5000, 10000, 20000, 30000,
+        ];
         const nodesSteps = [
           10000, 50000, 100000, 500000, 1000000, 5000000, 10000000, 50000000,
           100000000,
@@ -5993,6 +6062,10 @@
           mode == "byoyomi";
         const isEngineSide = (game) =>
           game.player == "fsf" || game.player == "ext";
+        // Players that move by themselves without Fairy-Stockfish: the random
+        // mover, and the Area 51 engine that knows the powers of the aliens.
+        const isAutoMover = (game) =>
+          game.player == "random" || game.player == "area51";
         const playerName = (game, fallback) => {
           if (app_mode != "play") {
             return fallback;
@@ -6006,10 +6079,13 @@
           if (game.player == "random") {
             return "Random mover";
           }
+          if (game.player == "area51") {
+            return "Area 51 engine";
+          }
           return "You";
         };
         const playerIcon = (game) =>
-          app_mode == "play" && isEngineSide(game)
+          app_mode == "play" && (isEngineSide(game) || game.player == "area51")
             ? "cpu"
             : app_mode == "play" && game.player == "random"
               ? "dice"
@@ -6025,8 +6101,16 @@
           const active = gameRunning();
           play_white = active && isEngineSide(game_white);
           play_black = active && isEngineSide(game_black);
-          random_mover_white = active && game_white.player == "random";
-          random_mover_black = active && game_black.player == "random";
+          random_mover_white = active && isAutoMover(game_white);
+          random_mover_black = active && isAutoMover(game_black);
+          // Read by main.js, which asks the Area 51 engine instead of moving
+          // at random for these sides.
+          window.fairyground.Area51Players = {
+            white: active && game_white.player == "area51",
+            black: active && game_black.player == "area51",
+            whiteTime: area51TimeSteps[game_white.area51time],
+            blackTime: area51TimeSteps[game_black.area51time],
+          };
           [
             ["playwhite", play_white],
             ["playblack", play_black],
@@ -6230,7 +6314,7 @@
             const mover = stm == "black" ? game_black : game_white;
             if (isEngineSide(mover)) {
               startEngineNow();
-            } else if (mover.player == "random") {
+            } else if (isAutoMover(mover)) {
               document.getElementById("randommovergo").click();
             }
           }, 250);
@@ -9485,6 +9569,14 @@
                     ),
               ]),
             ]);
+            const variantDropdown = $("#dropdown-variant");
+            const area51Selected =
+              variantDropdown != null &&
+              window.fairyground.Area51 != undefined &&
+              window.fairyground.Area51.isVariant(variantDropdown.value);
+            if (game.player == "area51" && !area51Selected) {
+              game.player = "fsf";
+            }
             return m("div.sidesetup", [
               m("span.sect", label),
               m("div.nums.two", [
@@ -9503,7 +9595,7 @@
                         ) {
                           game.mode = "movetime";
                         } else if (
-                          game.player == "random" ||
+                          isAutoMover(game) ||
                           (!isEnginePlayer(game.player) &&
                             !isClockMode(game.mode))
                         ) {
@@ -9527,6 +9619,18 @@
                         { value: "random", selected: game.player == "random" },
                         "Random mover",
                       ),
+                      area51Selected
+                        ? m(
+                            "option",
+                            {
+                              value: "area51",
+                              selected: game.player == "area51",
+                              title:
+                                "A small engine that knows the powers of the aliens. Fairy-Stockfish only sees a normal chess position.",
+                            },
+                            "Area 51 engine",
+                          )
+                        : null,
                       m(
                         "option",
                         {
@@ -9546,38 +9650,57 @@
                       m("span.label", "Clock"),
                       m("p.hint", "Moves instantly, no clock needed."),
                     ])
-                  : m("div.field", [
-                      m("span.label", engine ? "Thinks by" : "Clock"),
-                      m(
-                        "select",
-                        {
-                          onchange: (e) => {
-                            game.mode = e.target.value;
-                          },
-                          title: engine
-                            ? "Change engine move control here."
-                            : "Change time control here.",
-                        },
-                        modeOptions.map(([value, text, title]) =>
-                          m(
-                            "option",
-                            {
-                              value,
-                              selected: game.mode == value,
-                              title: title,
+                  : game.player == "area51"
+                    ? m("div.field", [
+                        m("span.label", "Clock"),
+                        m("p.hint", "Knows the powers of the aliens."),
+                      ])
+                    : m("div.field", [
+                        m("span.label", engine ? "Thinks by" : "Clock"),
+                        m(
+                          "select",
+                          {
+                            onchange: (e) => {
+                              game.mode = e.target.value;
                             },
-                            text,
+                            title: engine
+                              ? "Change engine move control here."
+                              : "Change time control here.",
+                          },
+                          modeOptions.map(([value, text, title]) =>
+                            m(
+                              "option",
+                              {
+                                value,
+                                selected: game.mode == value,
+                                title: title,
+                              },
+                              text,
+                            ),
                           ),
                         ),
-                      ),
-                    ]),
+                      ]),
               ]),
-              limitRow
-                ? m(
-                    `div.${use_integer_inputs ? "integer-inputs" : "sliders"}.timecontrol`,
-                    [limitRow],
-                  )
-                : null,
+              game.player == "area51"
+                ? m("div.sliders.timecontrol", [
+                    sliderRow(
+                      "Time per move",
+                      formatSeconds(area51TimeSteps[game.area51time]),
+                      0,
+                      area51TimeSteps.length - 1,
+                      game.area51time,
+                      (value) => {
+                        game.area51time = value;
+                      },
+                      "Thinking time of the Area 51 engine per move.",
+                    ),
+                  ])
+                : limitRow
+                  ? m(
+                      `div.${use_integer_inputs ? "integer-inputs" : "sliders"}.timecontrol`,
+                      [limitRow],
+                    )
+                  : null,
               isClockMode(game.mode) ? timeSliders(side, game.mode, tc) : null,
             ]);
           };

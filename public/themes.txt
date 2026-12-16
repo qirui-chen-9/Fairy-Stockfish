@@ -89,6 +89,8 @@ shinobi|shinobi|
 chak|chak|chakboard
 khans|khans|
 shinobiplus|shinobiplus|
+area51|area51|greenboard
+area51mirror|@area51|@area51
 
 kyotoshogi|kyoto|
 shogi|portella2kanji,ryoko1kanji|shogiboard

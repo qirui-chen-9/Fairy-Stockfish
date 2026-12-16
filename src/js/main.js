@@ -8,6 +8,7 @@ import * as pgnutil from "./pgn.js";
 import * as imageutil from "./image.js";
 import * as themeutil from "./chessgroundtheme.js";
 import * as myvariants from "./myVariants.js";
+import * as area51 from "./area51.js";
 
 const divMain = document.getElementsByTagName("main")[0];
 const variantsIni = document.getElementById("variants-ini");
@@ -448,6 +449,7 @@ window.fairyground.GetPositionVariants = function (variant) {
 };
 // Used by the variant editor of the UI.
 window.fairyground.MyVariants = myvariants;
+window.fairyground.Area51 = area51;
 let EmptyMap = new Map();
 let ffish = null;
 let board = null;
@@ -3895,11 +3897,22 @@ new Module().then((loadedModule) => {
   ffish = loadedModule;
   console.log("ffish.js initialized!");
   window.ffishlib = loadedModule; //Used in dev tools for debugging purposes and transfer to <script>
+  // The rules of Area 51 Army need state that Fairy-Stockfish does not have.
+  area51.install(ffish);
   // Variants saved in the variant editor. The UI loads them into the engine.
   const savedvariants = myvariants.loadLibrary();
   if (savedvariants.length > 0) {
     ffish.loadVariantConfig(myvariants.libraryText(savedvariants));
   }
+  // Variants bundled with fairyground (public/builtin-variants.ini).
+  fetch("./builtin-variants.ini")
+    .then((res) => (res.ok ? res.text() : ""))
+    .then((ini) => {
+      if (ini) {
+        ffish.loadVariantConfig(ini);
+      }
+    })
+    .catch((e) => console.warn("Cannot load the bundled variants:", e));
   initBoard(dropdownVariant.value);
   soundMove.volume = rangeVolume.value;
   soundCapture.volume = rangeVolume.value;
@@ -4802,9 +4815,17 @@ new Module().then((loadedModule) => {
       );
       return;
     }
+    // Prefer a move from the selected square (e.g. a UFO in Area 51 Army that
+    // drops its piece straight down).
+    const selected = chessground.state.selected
+      ? convertChessgroundXKeyToSquare(chessground.state.selected)
+      : null;
+    const chosen =
+      moves.find((element) => element.match(/[a-z]+[0-9]+/g)[0] == selected) ||
+      moves[0];
     const passmove = {
-      orig: moves[0].match(/[a-z]+[0-9]+/g)[0],
-      dest: moves[0].match(/[a-z]+[0-9]+/g)[1],
+      orig: chosen.match(/[a-z]+[0-9]+/g)[0],
+      dest: chosen.match(/[a-z]+[0-9]+/g)[1],
     };
     if (passmove.orig == null || passmove.dest == null) {
       return;
@@ -5276,6 +5297,16 @@ new Module().then((loadedModule) => {
   };
 
   pRandomMoverGo.onclick = function () {
+    const side = board.turn() ? "white" : "black";
+    const area51players = window.fairyground.Area51Players;
+    if (
+      area51.isVariant(board.variant()) &&
+      area51players &&
+      area51players[side]
+    ) {
+      playArea51EngineMove();
+      return;
+    }
     let movelist = textMoves.value.trim().split(/[ ]+/);
     let legalmoves = board.legalMoves().trim().split(/[ ]+/);
     movelist.push(legalmoves[Math.floor(Math.random() * legalmoves.length)]);
@@ -6502,6 +6533,62 @@ function finishChessgroundDrop(move, choice) {
     finalmove = null;
   }
   afterMove(finalmove, false);
+}
+
+// The Area 51 engine (area51Search.js) knows the powers of the aliens. It
+// thinks in a worker that is created when it is first used, for the time per
+// move chosen in "New game".
+const AREA51_ENGINE_TIME = 3000;
+let area51worker = null;
+let area51request = 0;
+let area51pending = null;
+
+function playArea51EngineMove() {
+  const fen = board.fen();
+  const moves = textMoves.value;
+  if (area51pending == fen) {
+    return;
+  }
+  if (!area51worker) {
+    area51worker = new Worker("./lib/area51.worker.js");
+  }
+  const id = ++area51request;
+  area51pending = fen;
+  area51worker.onmessage = (event) => {
+    if (event.data.id != id) {
+      return;
+    }
+    area51pending = null;
+    const result = event.data.result;
+    const side = board.turn() ? "white" : "black";
+    const players = window.fairyground.Area51Players;
+    // Play the move only if the game and the position did not change.
+    if (
+      !result ||
+      !players ||
+      !players[side] ||
+      board.fen() != fen ||
+      textMoves.value != moves
+    ) {
+      return;
+    }
+    console.log(
+      `Area 51 engine: ${result.move} (depth ${result.depth}, score ${result.score}, ${result.nodes} nodes)`,
+    );
+    textMoves.value = (moves.trim() + " " + result.move).trim();
+    pSetFen.click();
+  };
+  const side = board.turn() ? "white" : "black";
+  const players = window.fairyground.Area51Players || {};
+  const timeMs = players[side + "Time"] || AREA51_ENGINE_TIME;
+  // The earlier positions, so that the engine can avoid repeating them.
+  const history = board.history.map((st) => area51.toFen(st));
+  area51worker.postMessage({
+    id: id,
+    fen: fen,
+    timeMs: timeMs,
+    history: history,
+  });
 }
 
 function afterMove(move, capture) {
