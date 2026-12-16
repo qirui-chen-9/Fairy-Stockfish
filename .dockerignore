@@ -1,0 +1,9 @@
+.git
+node_modules
+public/lib
+public/*.html
+public/*.js
+public/ffish.wasm
+/server.js
+EngineList.txt
+release_make/release-builds

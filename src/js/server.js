@@ -10,14 +10,99 @@ const JSONSplitterMatcher = new RegExp("(?<=\\:|\\;|\\,)", "g");
 const OutputDirectory = "/public";
 const OutputDirectoryRoot = OutputDirectory + "/";
 
-let port = 5015;
+let port = parseInt(process.env.PORT) || 5015;
 
-console.log("============================================");
-console.log("             SECURITY WARNING");
-console.log("============================================");
-console.log(
-  "This backend does not check the input from the frontend. The client user can enter anything as the command, which can pose threat to your server security. Therefore you should only allow trusted users to connect.\n\n",
-);
+// Hosted mode (FAIRYGROUND_HOSTED=1) is for running this server on the public
+// internet, e.g. a Hugging Face Space. HTTP and WebSocket then share one port
+// (WebSocket at /ws), only the engine named by FAIRYGROUND_ENGINE can be
+// started, whatever the client asks for, and only plain UCI commands with
+// safe options reach it.
+const Hosted = process.env.FAIRYGROUND_HOSTED == "1";
+const HostedEngine = process.env.FAIRYGROUND_ENGINE || "";
+const HostedVariants = process.env.FAIRYGROUND_VARIANTS || "";
+const HostedMaxEngines = parseInt(process.env.FAIRYGROUND_MAX_ENGINES) || 4;
+const HostedMaxEnginesPerClient = 3;
+const HostedMaxThreads = parseInt(process.env.FAIRYGROUND_MAX_THREADS) || 1;
+const HostedMaxHash = parseInt(process.env.FAIRYGROUND_MAX_HASH) || 64;
+const HostedCommands = new Set([
+  "uci",
+  "isready",
+  "ucinewgame",
+  "setoption",
+  "position",
+  "go",
+  "stop",
+  "ponderhit",
+  "quit",
+  "d",
+]);
+const HostedOptions = new Set([
+  "uci_variant",
+  "threads",
+  "hash",
+  "clear hash",
+  "multipv",
+  "skill level",
+  "uci_limitstrength",
+  "uci_elo",
+  "ponder",
+  "uci_chess960",
+  "uci_analysemode",
+  "uci_showwdl",
+  "move overhead",
+  "slow mover",
+  "nodestime",
+  "contempt",
+  "analysis contempt",
+  "use nnue",
+]);
+
+// Returns the commands from one client message that may reach a hosted
+// engine, one per line, with Threads and Hash capped.
+function FilterHostedCommands(text) {
+  let result = [];
+  for (let line of text.split(/[\r\n]+/)) {
+    line = line.trim();
+    if (line == "") {
+      continue;
+    }
+    const words = line.split(/\s+/);
+    if (!HostedCommands.has(words[0])) {
+      console.warn(`[WebSocket Server] Blocked engine command: ${words[0]}`);
+      continue;
+    }
+    if (words[0] == "setoption") {
+      const match = line.match(
+        /^setoption\s+name\s+(.+?)(?:\s+value\s+(.*))?$/,
+      );
+      if (!match || !HostedOptions.has(match[1].toLowerCase())) {
+        console.warn(`[WebSocket Server] Blocked engine option: ${line}`);
+        continue;
+      }
+      const name = match[1].toLowerCase();
+      if (name == "threads" || name == "hash") {
+        const limit = name == "threads" ? HostedMaxThreads : HostedMaxHash;
+        const value = Math.max(1, Math.min(limit, parseInt(match[2]) || 1));
+        line = `setoption name ${match[1]} value ${value}`;
+      }
+    }
+    result.push(line);
+  }
+  return result;
+}
+
+if (Hosted) {
+  console.log(
+    `[Hosted] Hosted mode: only ${HostedEngine} can be started, at most ${HostedMaxEngines} at once.`,
+  );
+} else {
+  console.log("============================================");
+  console.log("             SECURITY WARNING");
+  console.log("============================================");
+  console.log(
+    "This backend does not check the input from the frontend. The client user can enter anything as the command, which can pose threat to your server security. Therefore you should only allow trusted users to connect.\n\n",
+  );
+}
 
 function GenerateErrorPage(
   status,
@@ -35,6 +120,11 @@ function GenerateErrorPage(
 ) {
   return `<!doctypehtml><html><head><style>*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;border:0;font:inherit;font-family:Arial}html,body{height:100%}html{background-color:#eee}main{height:100%;display:flex;flex-direction:column;padding:20px;margin-bottom:20px}#pagetitle{font-size:40px;margin-bottom:10px;font-weight:bold;color:#dc143c;background-color:#aaa;border:5px#000 solid;width:100%;padding:10px}#errordescription{font-size:20px;margin-bottom:20px;font-weight:bold;color:#000}.main{border:3px#999 dotted;width:100%;padding:10px;margin-bottom:20px}h1{font-weight:bold;color:#000;font-size:20px;margin-bottom:10px}.content{padding-left:20px;margin-bottom:5px;word-wrap:break-word;white-space:pre-line}hr{border:1px#000 solid;margin-bottom:5px}#footer{padding:10px;text-align:center}</style><title>Error</title></head><body><main><p id="pagetitle">Error ${status} - ${message}</p><p id="errordescription">${description}</p><div class="main"><h1>Request Details</h1><p class="content">Request method: ${method}</p><p class="content">Request URL: ${protocol}://${host}${url}</p><p class="content">Query string: ${query}</p><p class="content">Request headers: ${headers}</p><p class="content">Physical path: ${path}</p></div><div class="main"><h1>Possible Reasons</h1><p class="content">${reasons}</p></div><div class="main"><h1>Suggestions</h1><p class="content">${suggestion}</p></div><div id="footer"><hr/><p>Node.js ${process.version}</p></div></main></body></html>`;
 }
+
+// Tells the page whether to connect to this server's WebSocket at /ws.
+app.get("/server-info", function (req, res) {
+  res.json({ hosted: Hosted });
+});
 
 app.use(function (req, res, next) {
   if (req.method == "PUT" || req.method == "DELETE" || req.method == "PATCH") {
@@ -217,9 +307,15 @@ function heartbeat() {
   this.isAlive = true;
 }
 
-const wss = new WebSocketServer({ port: port + 1 }, () => {
-  console.log("[WebSocket Server] Server is up at ws://localhost:%s", port + 1);
-});
+const wss = Hosted
+  ? new WebSocketServer({ server: httpserver, path: "/ws" })
+  : new WebSocketServer({ port: port + 1 }, () => {
+      console.log(
+        "[WebSocket Server] Server is up at ws://localhost:%s",
+        port + 1,
+      );
+    });
+let NextClientNumber = 0;
 
 var ClientEngines = new Map();
 var ConnectingClients = new Set();
@@ -312,7 +408,12 @@ class Engine {
     this.ID = ID;
     this.Command = Command;
     this.WorkingDirectory = WorkingDirectory;
-    if (WorkingDirectory == "") {
+    if (Hosted) {
+      this.Command = HostedEngine;
+      this.WorkingDirectory =
+        GetWorkingDirectoryFromExcutablePath(HostedEngine);
+      Protocol = "UCI";
+    } else if (WorkingDirectory == "") {
       this.WorkingDirectory = GetWorkingDirectoryFromExcutablePath(Command);
     }
     this.Protocol = Protocol;
@@ -367,7 +468,7 @@ class Engine {
     if (os.type() == "Windows_NT") {
       spawn("taskkill", ["/pid", this.Process.pid, "/f", "/t"]);
     } else {
-      spawn("kill", ["-9", this.Process.pid]);
+      this.Process.kill("SIGKILL");
     }
   }
 
@@ -475,6 +576,11 @@ class Engine {
       `(ID:${this.ID}).`,
     );
     console.log("[WebSocket Server] Engine protocol is " + this.Protocol);
+    if (Hosted && HostedVariants != "") {
+      this.Process.stdin.write(
+        `setoption name VariantPath value ${HostedVariants}\n`,
+      );
+    }
     this.Process.stdin.write(
       `${ProtocolInitializationCommand(this.Protocol)}\n`,
     );
@@ -484,7 +590,7 @@ class Engine {
         if (os.type() == "Windows_NT") {
           spawn("taskkill", ["/pid", this.Process.pid, "/f", "/t"]);
         } else {
-          spawn("kill", ["-9", this.Process.pid]);
+          this.Process.kill("SIGKILL");
         }
       }
     }, this.LoadTimeOut);
@@ -524,7 +630,13 @@ class Engine {
         return;
       }
       if (msg[1] == this.ID && msg[2] == this.Color) {
-        this.Process.stdin.write(`${msg[3]}\n`);
+        if (Hosted) {
+          for (const line of FilterHostedCommands(msg[3])) {
+            this.Process.stdin.write(`${line}\n`);
+          }
+        } else {
+          this.Process.stdin.write(`${msg[3]}\n`);
+        }
       }
     } else if (msg[0] == "ENGINE_READY") {
       if (msg.length != 3) {
@@ -553,6 +665,10 @@ class Engine {
 
 wss.on("connection", (ws, req) => {
   console.log("[WebSocket Server] Received connection from client.");
+  // Engines are kept per connection, so clients with the same engine ID
+  // and color do not replace each other's engines.
+  ws.ClientNumber = ++NextClientNumber;
+  const EngineKey = (ID, Color) => `${ws.ClientNumber}|${ID}|${Color}`;
   ws.isAlive = true;
   ws.on("pong", heartbeat);
   ws.on("message", (message) => {
@@ -606,13 +722,29 @@ wss.on("connection", (ws, req) => {
         );
         return;
       }
-      if (ClientEngines.has(`${msg[1]}|${msg[2]}`)) {
+      if (ClientEngines.has(EngineKey(msg[1], msg[2]))) {
         console.warn(
           `[WebSocket Server] Engine with ID: ${msg[1]} Color: ${msg[2]} already loaded. Reloading...`,
         );
-        let ClientEngine = ClientEngines.get(`${msg[1]}|${msg[2]}`);
+        let ClientEngine = ClientEngines.get(EngineKey(msg[1], msg[2]));
         ClientEngine.destructor();
-        ClientEngines.delete(`${msg[1]}|${msg[2]}`);
+        ClientEngines.delete(EngineKey(msg[1], msg[2]));
+      }
+      if (Hosted) {
+        let own = 0;
+        ClientEngines.forEach((engine) => {
+          if (engine.WebSocketConnection == ws) {
+            own++;
+          }
+        });
+        if (
+          ClientEngines.size >= HostedMaxEngines ||
+          own >= HostedMaxEnginesPerClient
+        ) {
+          console.warn("[WebSocket Server] Engine limit reached.");
+          ws.send(`ERROR\x10LOAD_ENGINE\x10${msg[1]}\x10${msg[2]}`);
+          return;
+        }
       }
       let engineobj = new Engine(
         msg[1],
@@ -624,7 +756,7 @@ wss.on("connection", (ws, req) => {
         parseInt(msg[6]),
         ws,
       );
-      ClientEngines.set(`${msg[1]}|${msg[2]}`, engineobj);
+      ClientEngines.set(EngineKey(msg[1], msg[2]), engineobj);
       engineobj.Load(
         () => {
           console.log(
@@ -644,12 +776,12 @@ wss.on("connection", (ws, req) => {
         );
         return;
       }
-      if (ClientEngines.has(`${msg[1]}|${msg[2]}`)) {
-        let ClientEngine = ClientEngines.get(`${msg[1]}|${msg[2]}`);
+      if (ClientEngines.has(EngineKey(msg[1], msg[2]))) {
+        let ClientEngine = ClientEngines.get(EngineKey(msg[1], msg[2]));
         console.log(
           `[WebSocket Server] Exiting Engine ID: ${msg[1]} Color: ${msg[2]}`,
         );
-        ClientEngines.delete(`${msg[1]}|${msg[2]}`);
+        ClientEngines.delete(EngineKey(msg[1], msg[2]));
         ClientEngine.Exit();
         ClientEngine.destructor();
         ClientEngine = undefined;
@@ -661,13 +793,18 @@ wss.on("connection", (ws, req) => {
         return;
       }
     } else if (msg[0] == "GET_ENGINE_LIST") {
-      let content = ReadFile("./EngineList.txt");
+      let content = Hosted
+        ? `Fairy-Stockfish;${HostedEngine};${GetWorkingDirectoryFromExcutablePath(HostedEngine)};UCI;`
+        : ReadFile("./EngineList.txt");
       ws.send(`ENGINE_LIST\x10${content}`);
     } else if (msg[0] == "SAVE_ENGINE_LIST") {
       if (msg.length != 2) {
         console.warn(
           "[WebSocket Server] Received bad data from client. Syntax: SAVE_ENGINE_LIST\x10<EngineListText>.",
         );
+        return;
+      }
+      if (Hosted) {
         return;
       }
       console.log(`[WebSocket Server] Saving engine list: ${msg[1]}`);
@@ -679,10 +816,10 @@ wss.on("connection", (ws, req) => {
         );
         return;
       }
-      if (ClientEngines.has(`${msg[1]}|${msg[2]}`)) {
-        let ClientEngine = ClientEngines.get(`${msg[1]}|${msg[2]}`);
-        ClientEngines.delete(`${msg[1]}|${msg[2]}`);
-        ClientEngines.set(`${msg[3]}|${msg[2]}`, ClientEngine);
+      if (ClientEngines.has(EngineKey(msg[1], msg[2]))) {
+        let ClientEngine = ClientEngines.get(EngineKey(msg[1], msg[2]));
+        ClientEngines.delete(EngineKey(msg[1], msg[2]));
+        ClientEngines.set(EngineKey(msg[3], msg[2]), ClientEngine);
       }
     }
   });

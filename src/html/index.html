@@ -2311,12 +2311,18 @@
           wsport = +wsport + 1;
         }
 
+        // A fairyground server in hosted mode (e.g. on a Hugging Face Space)
+        // takes WebSocket connections on its own address at /ws.
+        let hostedWebSocketURL = null;
+        const webSocketURL = (port) =>
+          hostedWebSocketURL || `ws://localhost:${port}`;
+
         const connectToWebSocketServer = (port, callbackfn) => {
           let i = 0;
           for (i = 0; i < fge.WebSocketReconnectionTime; i++) {
             try {
               fge.WebSocketStatus = "CONNECTING";
-              fge.ws = new WebSocket("ws://localhost:" + port.toString());
+              fge.ws = new WebSocket(webSocketURL(port));
 
               fge.ws.addEventListener("open", function (event) {
                 fge.ws.send(`CONNECT\x10${checkconnectionnumber}`);
@@ -2429,7 +2435,7 @@
                 fge.second_engine = null;
                 fge.analysis_engine = null;
                 window.alert(
-                  `Errors occurred in WebSocket connection ws://localhost:${port}`,
+                  `Errors occurred in WebSocket connection ${webSocketURL(port)}`,
                 );
               });
 
@@ -2453,7 +2459,7 @@
             );
             fge.WebSocketStatus = "ERROR";
             window.alert(
-              `Cannot initiate WebSocket connection to ws://localhost:${port}. Binary engine loading feature will be disabled.`,
+              `Cannot initiate WebSocket connection to ${webSocketURL(port)}. Binary engine loading feature will be disabled.`,
             );
             const binenginediv = document.getElementById("binengineinput");
             if (binenginediv) {
@@ -2465,9 +2471,11 @@
           }
         };
 
-        if (window.location.hostname == "localhost") {
-          connectToWebSocketServer(wsport);
-        } else {
+        const autoConnectToWebSocketServer = () => {
+          if (window.location.hostname == "localhost" || hostedWebSocketURL) {
+            connectToWebSocketServer(wsport);
+            return;
+          }
           console.log(
             `%c WebSocket %c PENDING %c Cannot automatically initiate WebSocket connection in online versions. Waiting user action...`,
             "color: #fff; background: #5f5f5f",
@@ -2483,6 +2491,24 @@
           fge.first_engine = null;
           fge.second_engine = null;
           fge.analysis_engine = null;
+        };
+
+        // Pages under /public/ come from server.js, which says whether it runs
+        // in hosted mode; static hosts serve the site elsewhere.
+        if (window.location.pathname.startsWith("/public/")) {
+          fetch("/server-info")
+            .then((response) => (response.ok ? response.json() : {}))
+            .catch(() => ({}))
+            .then((info) => {
+              if (info && info.hosted) {
+                hostedWebSocketURL = `${
+                  window.location.protocol == "https:" ? "wss:" : "ws:"
+                }//${window.location.host}/ws`;
+              }
+              autoConnectToWebSocketServer();
+            });
+        } else {
+          autoConnectToWebSocketServer();
         }
 
         const playerColor = (scheme, side) => {
