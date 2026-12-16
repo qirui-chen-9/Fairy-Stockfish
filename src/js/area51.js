@@ -18,7 +18,8 @@
 //                 and removes the first enemy piece it touches (never a king).
 //                 Own pieces block the beam. After firing it needs 3 moves to
 //                 recharge. While charged, a diagonal enemy is fired at
-//                 instead of captured by moving.
+//                 instead of captured by moving, so a charged Watcher does
+//                 not give check.
 //   UFO      (U)  hovers above the board and is not a piece on the board. It
 //                 flies up to two squares in any direction, but not over its
 //                 own pieces. It abducts one enemy piece that is next to it or
@@ -378,8 +379,11 @@ function attacks(st, p, from, sq) {
     case "M":
       return !p.belly && adf * adr == 2;
     case "B":
-    case "W":
       return diagonal && clear();
+    case "W":
+      // A charged Watcher fires instead of capturing, and its beam never
+      // harms a king, so only a recharging one threatens the king.
+      return p.cd > 0 && diagonal && clear();
     case "R":
       return straight && clear();
     case "Q":
