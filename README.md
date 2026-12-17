@@ -14,7 +14,7 @@ The artifacts may be expired if the latest build happened long ago. In this case
 
 ## Area 51 Army
 
-How to play the Area 51 Army and Area 51 Mirror variants, in Chinese: [Area 51 Army 玩法说明（中文）](README-Area51.zh-CN.md)
+How to play the Area 51 Army, Area 51 Mirror and Zombie Apocalypse variants, in Chinese: [Area 51 Army 与 Zombie Apocalypse 玩法说明（中文）](README-Area51.zh-CN.md)
 
 ## Usage (Developers)
 
