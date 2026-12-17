@@ -1,0 +1,88 @@
+/* Zombie Apocalypse (src/js/zombie.js): the zombies of White with original
+   icons, normal pieces from merida. A zombie whose power is recharging is
+   drawn grey (L, D, U). Badges: i frozen, j fire, g hooked, x parasite. The charge of a Brute
+   is offered as c in the choice of a move. */
+.zombie .cg-wrap piece.p-piece.white {
+  background-image: url("images/pieces/merida/wP.svg");
+}
+.zombie .cg-wrap piece.p-piece.black {
+  background-image: url("images/pieces/merida/bP.svg");
+}
+.zombie .cg-wrap piece.n-piece.white {
+  background-image: url("images/pieces/merida/wN.svg");
+}
+.zombie .cg-wrap piece.n-piece.black {
+  background-image: url("images/pieces/merida/bN.svg");
+}
+.zombie .cg-wrap piece.b-piece.white {
+  background-image: url("images/pieces/merida/wB.svg");
+}
+.zombie .cg-wrap piece.b-piece.black {
+  background-image: url("images/pieces/merida/bB.svg");
+}
+.zombie .cg-wrap piece.r-piece.white {
+  background-image: url("images/pieces/merida/wR.svg");
+}
+.zombie .cg-wrap piece.r-piece.black {
+  background-image: url("images/pieces/merida/bR.svg");
+}
+.zombie .cg-wrap piece.q-piece.white {
+  background-image: url("images/pieces/merida/wQ.svg");
+}
+.zombie .cg-wrap piece.q-piece.black {
+  background-image: url("images/pieces/merida/bQ.svg");
+}
+.zombie .cg-wrap piece.k-piece.white {
+  background-image: url("images/pieces/merida/wK.svg");
+}
+.zombie .cg-wrap piece.k-piece.black {
+  background-image: url("images/pieces/merida/bK.svg");
+}
+.zombie .cg-wrap piece.f-piece.white {
+  background-image: url("images/pieces/zombie/wF.svg");
+}
+.zombie .cg-wrap piece.h-piece.white {
+  background-image: url("images/pieces/zombie/wH.svg");
+}
+.zombie .cg-wrap piece.s-piece.white {
+  background-image: url("images/pieces/zombie/wS.svg");
+}
+.zombie .cg-wrap piece.t-piece.white {
+  background-image: url("images/pieces/zombie/wT.svg");
+}
+.zombie .cg-wrap piece.x-piece.white {
+  background-image: url("images/pieces/zombie/wX.svg");
+}
+.zombie .cg-wrap piece.l-piece.white {
+  background-image: url("images/pieces/zombie/wH.svg");
+  filter: grayscale(0.85) brightness(0.85);
+}
+.zombie .cg-wrap piece.d-piece.white {
+  background-image: url("images/pieces/zombie/wS.svg");
+  filter: grayscale(0.85) brightness(0.85);
+}
+.zombie .cg-wrap piece.u-piece.white {
+  background-image: url("images/pieces/zombie/wT.svg");
+  filter: grayscale(0.85) brightness(0.85);
+}
+.zombie .cg-wrap piece.i-piece.white {
+  background-image: url("images/pieces/zombie/ice.svg");
+}
+.zombie .cg-wrap piece.i-piece.black {
+  background-image: url("images/pieces/zombie/ice.svg");
+}
+.zombie .cg-wrap piece.j-piece.white {
+  background-image: url("images/pieces/zombie/fire.svg");
+}
+.zombie .cg-wrap piece.j-piece.black {
+  background-image: url("images/pieces/zombie/fire.svg");
+}
+.zombie .cg-wrap piece.g-piece.white {
+  background-image: url("images/pieces/zombie/hook.svg");
+}
+.zombie .cg-wrap piece.g-piece.black {
+  background-image: url("images/pieces/zombie/hook.svg");
+}
+.zombie .cg-wrap piece.c-piece.white {
+  background-image: url('images/pieces/zombie/charge.svg');
+}

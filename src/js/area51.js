@@ -1,9 +1,9 @@
 // Rules of "Area 51 Army" (see public/builtin-variants.ini for the movement
 // only version that Fairy-Stockfish can express). The special powers need
 // state that Fairy-Stockfish does not have, so this module implements the whole
-// variant in JavaScript behind the same interface as ffish.Board. The pages
-// install it with install(ffish), which makes `new ffish.Board("area51", ...)`
-// return an Area51Board.
+// variant in JavaScript behind the same interface as ffish.Board.
+// customVariants.js makes `new ffish.Board("area51", ...)` return an
+// Area51Board.
 //
 // White plays the aliens, Black plays normal chess:
 //   Clone    (C)  moves like a pawn; every capture leaves a copy where it
@@ -1254,39 +1254,4 @@ export class Area51Board {
     }
     return lines.join("\n");
   }
-}
-
-// Makes ffish.Board create an Area51Board for the variants.
-export function install(ffish) {
-  if (ffish.area51Installed) {
-    return;
-  }
-  const NativeBoard = ffish.Board;
-  const nativeStartingFen = ffish.startingFen;
-  const nativeValidateFen = ffish.validateFen;
-  ffish.Board = function (variant, fen, is960) {
-    if (isVariant(variant)) {
-      return new Area51Board(fen, variant);
-    }
-    return new NativeBoard(variant, fen, is960);
-  };
-  ffish.Board.prototype = NativeBoard.prototype;
-  // Embind functions find their overloads through their own property.
-  const keepOverloads = (wrapper, native) => {
-    wrapper.overloadTable = native.overloadTable;
-    return wrapper;
-  };
-  ffish.startingFen = keepOverloads(function (variant, ...rest) {
-    return isVariant(variant)
-      ? startingFen(variant)
-      : nativeStartingFen.call(ffish, variant, ...rest);
-  }, nativeStartingFen);
-  ffish.validateFen = keepOverloads(function (fen, variant, ...rest) {
-    return isVariant(variant)
-      ? parseFen(fen)
-        ? 1
-        : -1
-      : nativeValidateFen.call(ffish, fen, variant, ...rest);
-  }, nativeValidateFen);
-  ffish.area51Installed = true;
 }

@@ -8,7 +8,7 @@ import * as pgnutil from "./pgn.js";
 import * as imageutil from "./image.js";
 import * as themeutil from "./chessgroundtheme.js";
 import * as myvariants from "./myVariants.js";
-import * as area51 from "./area51.js";
+import * as customVariants from "./customVariants.js";
 
 const divMain = document.getElementsByTagName("main")[0];
 const variantsIni = document.getElementById("variants-ini");
@@ -449,7 +449,7 @@ window.fairyground.GetPositionVariants = function (variant) {
 };
 // Used by the variant editor of the UI.
 window.fairyground.MyVariants = myvariants;
-window.fairyground.Area51 = area51;
+window.fairyground.Area51 = customVariants;
 let EmptyMap = new Map();
 let ffish = null;
 let board = null;
@@ -2138,13 +2138,15 @@ function rerenderChessgroundPockets(falsefen) {
 }
 
 // In the Area 51 variants a UFO and a piece can share a square. The board
-// shows one of them; a badge in the corner of the square shows the other.
+// shows one of them; a badge in the corner of the square shows the other. In
+// Zombie Apocalypse badges show frozen, hooked, burning and infested pieces
+// and the trails of fire; a square can have several, side by side.
 let area51markerfen = "";
 let area51observer = null;
 
 function drawArea51Markers() {
   let layer = chessgroundEl.querySelector(".area51-markers");
-  if (!area51.isVariant(board.variant())) {
+  if (!customVariants.isVariant(board.variant())) {
     if (layer) {
       layer.remove();
     }
@@ -2167,7 +2169,13 @@ function drawArea51Markers() {
   }
   layer.replaceChildren();
   const white = chessground.state.orientation == "white";
-  for (const marker of area51.hiddenMarkers(area51markerfen)) {
+  const perSquare = new Map();
+  for (const marker of customVariants.hiddenMarkers(
+    area51markerfen,
+    board.variant(),
+  )) {
+    const slot = perSquare.get(marker.square) || 0;
+    perSquare.set(marker.square, slot + 1);
     const file = marker.square.charCodeAt(0) - "a".charCodeAt(0);
     const rank = parseInt(marker.square.substring(1)) - 1;
     const col = white ? file : 7 - file;
@@ -2176,7 +2184,7 @@ function drawArea51Markers() {
     badge.className = `${marker.letter}-piece ${marker.color}`;
     Object.assign(badge.style, {
       position: "absolute",
-      left: `${(col + 0.6) * 12.5}%`,
+      left: `${(col + 0.6 - 0.4 * slot) * 12.5}%`,
       top: `${(row + 0.02) * 12.5}%`,
       width: "4.8%",
       height: "4.8%",
@@ -2225,7 +2233,7 @@ function watchArea51Markers() {
   }
   area51observer = new MutationObserver(() => {
     if (
-      area51.isVariant(board.variant()) &&
+      customVariants.isVariant(board.variant()) &&
       !chessgroundEl.querySelector(".area51-markers")
     ) {
       drawArea51Markers();
@@ -3996,8 +4004,9 @@ new Module().then((loadedModule) => {
   ffish = loadedModule;
   console.log("ffish.js initialized!");
   window.ffishlib = loadedModule; //Used in dev tools for debugging purposes and transfer to <script>
-  // The rules of Area 51 Army need state that Fairy-Stockfish does not have.
-  area51.install(ffish);
+  // The rules of Area 51 Army and Zombie Apocalypse need state that
+  // Fairy-Stockfish does not have.
+  customVariants.install(ffish);
   // Variants saved in the variant editor. The UI loads them into the engine.
   const savedvariants = myvariants.loadLibrary();
   if (savedvariants.length > 0) {
@@ -5399,7 +5408,7 @@ new Module().then((loadedModule) => {
     const side = board.turn() ? "white" : "black";
     const area51players = window.fairyground.Area51Players;
     if (
-      area51.isVariant(board.variant()) &&
+      customVariants.isVariant(board.variant()) &&
       area51players &&
       area51players[side]
     ) {
@@ -6672,7 +6681,7 @@ function playArea51EngineMove() {
       return;
     }
     console.log(
-      `Area 51 engine: ${result.move} (depth ${result.depth}, score ${result.score}, ${result.nodes} nodes)`,
+      `${customVariants.engineName(board.variant())}: ${result.move} (depth ${result.depth}, score ${result.score}, ${result.nodes} nodes)`,
     );
     textMoves.value = (moves.trim() + " " + result.move).trim();
     pSetFen.click();
@@ -6681,9 +6690,10 @@ function playArea51EngineMove() {
   const players = window.fairyground.Area51Players || {};
   const timeMs = players[side + "Time"] || AREA51_ENGINE_TIME;
   // The earlier positions, so that the engine can avoid repeating them.
-  const history = board.history.map((st) => area51.toFen(st));
+  const history = customVariants.historyFens(board);
   area51worker.postMessage({
     id: id,
+    variant: board.variant(),
     fen: fen,
     timeMs: timeMs,
     history: history,
@@ -7394,7 +7404,10 @@ function updateChessground(showresult) {
 
   // The 7th field is the check count of n-check variants (Area 51 variants
   // use it for their hidden state).
-  if (boardfenvallist.length == 7 && !area51.isVariant(board.variant())) {
+  if (
+    boardfenvallist.length == 7 &&
+    !customVariants.isVariant(board.variant())
+  ) {
     const checknums = boardfenvallist[4].split("+");
     pcheckCounts.textContent = `First mover remaining checks: ${checknums[1]} ·········· Second mover remaining checks: ${checknums[0]}`;
     pcheckCounts.hidden = false;

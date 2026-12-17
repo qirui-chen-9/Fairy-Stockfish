@@ -4938,9 +4938,11 @@
             ),
           );
         };
-        // Area 51 Army is played by rules that Fairy-Stockfish does not have, so
-        // engines only see a normal chess position (the Egg is a pawn, the
-        // UFOs are invisible) and may only choose among the real legal moves.
+        // Area 51 Army and Zombie Apocalypse are played by rules that
+        // Fairy-Stockfish does not have, so engines only see a normal chess
+        // position (in Area 51 the Egg is a pawn and the UFOs are invisible,
+        // the zombies are the pieces whose moves they borrow) and may only
+        // choose among the real legal moves.
         // Keyed by sender, as the engines may be sent different positions.
         const area51_positions = new Map();
         const area51EngineCommand = (cmd, sender) => {
@@ -4962,13 +4964,16 @@
               return cmd;
             }
             try {
-              const board = new api.Area51Board(
-                match[1] || api.startingFen(variantDropdown.value),
+              const board = api.createBoard(
                 variantDropdown.value,
+                match[1] || api.startingFen(variantDropdown.value),
               );
               board.pushMoves(match[2] || "");
               area51_positions.set(sender, board);
-              return `position fen ${api.toEngineFen(board.fen())}`;
+              return `position fen ${api.toEngineFen(
+                board.fen(),
+                variantDropdown.value,
+              )}`;
             } catch (e) {
               console.warn("Cannot show the position to the engine:", e);
               return cmd;
@@ -5840,7 +5845,15 @@
           100, 200, 500, 1000, 2000, 5000, 10000, 20000, 30000, 60000, 120000,
           300000,
         ];
-        // Thinking time per move of the Area 51 engine (area51Search.js).
+        // The engine that knows the special powers (area51Search.js) of the
+        // selected variant, and its thinking time per move.
+        const powersEngineName = () => {
+          const variantDropdown = $("#dropdown-variant");
+          const api = window.fairyground.Area51;
+          return api && variantDropdown
+            ? api.engineName(variantDropdown.value)
+            : "Area 51 engine";
+        };
         const area51TimeSteps = [
           500, 1000, 2000, 3000, 5000, 10000, 20000, 30000,
         ];
@@ -6117,7 +6130,8 @@
         const isEngineSide = (game) =>
           game.player == "fsf" || game.player == "ext";
         // Players that move by themselves without Fairy-Stockfish: the random
-        // mover, and the Area 51 engine that knows the powers of the aliens.
+        // mover, and the engine that knows the powers of the Area 51 aliens
+        // or the zombies (player "area51").
         const isAutoMover = (game) =>
           game.player == "random" || game.player == "area51";
         const playerName = (game, fallback) => {
@@ -6134,7 +6148,7 @@
             return "Random mover";
           }
           if (game.player == "area51") {
-            return "Area 51 engine";
+            return powersEngineName();
           }
           return "You";
         };
@@ -9680,9 +9694,9 @@
                               value: "area51",
                               selected: game.player == "area51",
                               title:
-                                "A small engine that knows the powers of the aliens. Fairy-Stockfish only sees a normal chess position.",
+                                "A small engine that knows the special powers of the pieces. Fairy-Stockfish only sees a normal chess position.",
                             },
-                            "Area 51 engine",
+                            powersEngineName(),
                           )
                         : null,
                       m(
@@ -9707,7 +9721,7 @@
                   : game.player == "area51"
                     ? m("div.field", [
                         m("span.label", "Clock"),
-                        m("p.hint", "Knows the powers of the aliens."),
+                        m("p.hint", "Knows the special powers of the pieces."),
                       ])
                     : m("div.field", [
                         m("span.label", engine ? "Thinks by" : "Clock"),
@@ -9746,7 +9760,7 @@
                       (value) => {
                         game.area51time = value;
                       },
-                      "Thinking time of the Area 51 engine per move.",
+                      `Thinking time of the ${powersEngineName()} per move.`,
                     ),
                   ])
                 : limitRow

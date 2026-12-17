@@ -1,8 +1,10 @@
-// A small search engine for "Area 51 Army" and "Area 51 Mirror" that knows
-// the special powers of the aliens (Fairy-Stockfish cannot express them, see
-// area51.js). It is an alpha-beta search with iterative deepening and a
-// quiescence search, using the move generator of area51.js. It runs in a
-// worker (area51.worker.js).
+// A small search engine for the variants with special powers that
+// Fairy-Stockfish cannot express (see customVariants.js). It is an alpha-beta
+// search with iterative deepening and a quiescence search, using the move
+// generator of the variant's rules and an evaluation that knows the powers.
+// This file has the evaluation of "Area 51 Army" and "Area 51 Mirror";
+// zombieSearch.js has the one of "Zombie Apocalypse". It runs in a worker
+// (area51.worker.js).
 
 import { parseFen, legalMoves, inCheck } from "./area51.js";
 
@@ -95,8 +97,21 @@ function materialOf(st) {
   return n;
 }
 
+// What the search needs to know about a variant: its rules (parseFen,
+// legalMoves, inCheck), the evaluation of a state for the side to move, the
+// material balance for White (to order the moves) and a key of a state.
+export const AREA51_RULES = {
+  parseFen: parseFen,
+  legalMoves: legalMoves,
+  inCheck: inCheck,
+  evaluate: evaluate,
+  materialOf: materialOf,
+  keyOf: keyOf,
+};
+
 export class Search {
-  constructor() {
+  constructor(rules) {
+    this.rules = rules || AREA51_RULES;
     this.nodes = 0;
     this.deadline = 0;
     this.stopped = false;
@@ -118,11 +133,11 @@ export class Search {
   // The moves with their material gain for the side that moves (captures,
   // lasers, spits, drops, abductions, mind control, hatching), best first.
   ordered(st, entries, best) {
-    const before = materialOf(st);
+    const before = this.rules.materialOf(st);
     const sign = st.turn == "w" ? 1 : -1;
     return entries
       .map((e) => {
-        const gain = sign * (materialOf(e.next) - before);
+        const gain = sign * (this.rules.materialOf(e.next) - before);
         return { e: e, gain: gain, key: e.s == best ? INFINITE : gain };
       })
       .sort((a, b) => b.key - a.key);
@@ -131,7 +146,7 @@ export class Search {
   // The value of a child state from the point of view of `st`'s side. The
   // side moves again during an Overlord frenzy.
   child(st, next, depth, alpha, beta, ply, quiet) {
-    const key = keyOf(next);
+    const key = this.rules.keyOf(next);
     if (this.seen.has(key) || this.path.includes(key)) {
       return 0;
     }
@@ -152,11 +167,11 @@ export class Search {
 
   quiesce(st, alpha, beta, ply, left) {
     this.nodes++;
-    const entries = legalMoves(st);
+    const entries = this.rules.legalMoves(st);
     if (entries.length == 0) {
-      return inCheck(st, st.turn) ? -MATE + ply : 0;
+      return this.rules.inCheck(st, st.turn) ? -MATE + ply : 0;
     }
-    const standPat = evaluate(st);
+    const standPat = this.rules.evaluate(st);
     if (left <= 0 || this.timeUp()) {
       return standPat;
     }
@@ -195,11 +210,11 @@ export class Search {
     if (st.half >= 100) {
       return 0;
     }
-    const entries = legalMoves(st);
+    const entries = this.rules.legalMoves(st);
     if (entries.length == 0) {
-      return inCheck(st, st.turn) ? -MATE + ply : 0;
+      return this.rules.inCheck(st, st.turn) ? -MATE + ply : 0;
     }
-    const key = keyOf(st);
+    const key = this.rules.keyOf(st);
     const known = this.table.get(key);
     let best = -INFINITE;
     let bestMove = known ? known.move : null;
@@ -226,19 +241,20 @@ export class Search {
   // Returns { move, score, depth, nodes } for the side to move. `history`
   // holds the FENs of the earlier positions of the game.
   run(fen, timeMs, maxDepth, history) {
-    const st = parseFen(fen);
+    const rules = this.rules;
+    const st = rules.parseFen(fen);
     if (!st) {
       return null;
     }
     this.seen = new Set();
     for (const earlier of history || []) {
-      const past = parseFen(earlier);
+      const past = rules.parseFen(earlier);
       if (past) {
-        this.seen.add(keyOf(past));
+        this.seen.add(rules.keyOf(past));
       }
     }
-    this.path = [keyOf(st)];
-    const entries = legalMoves(st);
+    this.path = [rules.keyOf(st)];
+    const entries = rules.legalMoves(st);
     if (entries.length == 0) {
       return null;
     }
@@ -253,7 +269,7 @@ export class Search {
       let alpha = -INFINITE;
       let bestMove = null;
       let bestScore = -INFINITE;
-      const known = this.table.get(keyOf(st));
+      const known = this.table.get(rules.keyOf(st));
       for (const { e } of this.ordered(
         st,
         entries,
@@ -282,7 +298,7 @@ export class Search {
         depth: this.stopped ? depth - 1 : depth,
         nodes: this.nodes,
       };
-      this.table.set(keyOf(st), { move: bestMove, depth: depth });
+      this.table.set(rules.keyOf(st), { move: bestMove, depth: depth });
       if (this.stopped || Math.abs(bestScore) > MATE - 1000) {
         break;
       }
@@ -303,6 +319,6 @@ function keyOf(st) {
   return key + st.ep + (st.castle.k ? "k" : "") + (st.castle.q ? "q" : "");
 }
 
-export function bestMove(fen, timeMs, maxDepth, history) {
-  return new Search().run(fen, timeMs, maxDepth || 64, history);
+export function bestMove(fen, timeMs, maxDepth, history, rules) {
+  return new Search(rules).run(fen, timeMs, maxDepth || 64, history);
 }

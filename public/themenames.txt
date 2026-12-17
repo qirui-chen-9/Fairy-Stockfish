@@ -16,6 +16,8 @@ portella2kanji|Portella 2-Kanji
 ryoko1kanji|Ryoko 1-Kanji
 wikim|Wikim
 x2dhanzi|X2D Hanzi
+area51|Area 51 Aliens
+zombie|Zombie Horde
 
 blueboard|Blue
 greenboard|Green
