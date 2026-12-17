@@ -7,7 +7,7 @@ name: Hugging Face Space
 #   Secrets and variables > Actions > Variables: HF_SPACE (e.g. user/fairyground)
 on:
   push:
-    branches: [Area-51-Army]
+    branches: [zombie-apocalypse]
   workflow_dispatch:
 
 concurrency:

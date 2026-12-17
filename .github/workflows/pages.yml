@@ -4,7 +4,7 @@ name: GitHub Pages
 # "Deploy from a branch" > gh-pages, / (root).
 on:
   push:
-    branches: [Area-51-Army]
+    branches: [zombie-apocalypse]
   workflow_dispatch:
 
 permissions:
