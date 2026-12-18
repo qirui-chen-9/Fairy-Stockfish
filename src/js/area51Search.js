@@ -167,6 +167,12 @@ export class Search {
 
   quiesce(st, alpha, beta, ply, left) {
     this.nodes++;
+    // Standing pat is good enough: no need to make the moves, unless the side
+    // to move is in check (and may be mated).
+    const early = this.rules.evaluate(st);
+    if (early >= beta && !this.rules.inCheck(st, st.turn)) {
+      return early;
+    }
     const entries = this.rules.legalMoves(st);
     if (entries.length == 0) {
       return this.rules.inCheck(st, st.turn) ? -MATE + ply : 0;

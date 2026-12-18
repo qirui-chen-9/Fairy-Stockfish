@@ -123,14 +123,28 @@ function piece(kind, color) {
   return { k: kind, c: color, cd: 0, frozen: false, hook: 0, burn: 0, par: -1 };
 }
 
-function clonePiece(p) {
-  return p ? Object.assign({}, p) : p;
+// States share their pieces, which are never changed in place: a piece that
+// changes is first replaced by a copy (`own`).
+function own(st, sq) {
+  const p = st.g[sq];
+  const copy = {
+    k: p.k,
+    c: p.c,
+    cd: p.cd,
+    frozen: p.frozen,
+    hook: p.hook,
+    burn: p.burn,
+    par: p.par,
+  };
+  st.g[sq] = copy;
+  return copy;
 }
 
 function cloneState(st) {
   return {
-    g: st.g.map(clonePiece),
-    fire: st.fire.map((f) => ({ sq: f.sq, c: f.c })),
+    g: st.g.slice(),
+    fire: st.fire.slice(),
+    kings: st.kings,
     turn: st.turn,
     castle: { k: st.castle.k, q: st.castle.q },
     ep: st.ep,
@@ -351,18 +365,62 @@ function attacks(st, p, from, sq) {
   }
 }
 
+// Whether a piece of `by` attacks `sq`; the same as asking `attacks` of
+// every piece, but looking outwards from `sq`.
 function isAttacked(st, sq, by) {
-  for (let i = 0; i < 64; i++) {
-    const p = st.g[i];
-    if (p && p.c == by && i != sq && attacks(st, p, i, sq)) {
+  const g = st.g;
+  const f = file(sq);
+  const r = rank(sq);
+  const attacker = (s, kinds) => {
+    const p = g[s];
+    return p && p.c == by && kinds.includes(p.k) && canAct(p);
+  };
+  const pawnRank = r - forward(by);
+  for (const df of [-1, 1]) {
+    const s = at(f + df, pawnRank);
+    if (s >= 0 && attacker(s, "PF")) {
       return true;
+    }
+  }
+  for (const [df, dr] of KNIGHT) {
+    const s = at(f + df, r + dr);
+    if (s >= 0 && attacker(s, "NH")) {
+      return true;
+    }
+  }
+  for (const [df, dr] of ALL_DIRECTIONS) {
+    const sliders = df != 0 && dr != 0 ? "BSQ" : "RTQ";
+    for (let step = 1; ; step++) {
+      const s = at(f + df * step, r + dr * step);
+      if (s < 0) {
+        break;
+      }
+      if (g[s]) {
+        if (attacker(s, sliders) || (step == 1 && attacker(s, "K"))) {
+          return true;
+        }
+        break;
+      }
     }
   }
   return false;
 }
 
+// `st.kings` remembers where the kings were last seen, to look there first.
 function kingSquare(st, color) {
-  return st.g.findIndex((p) => p && p.k == "K" && p.c == color);
+  const seen = st.kings ? st.kings[color] : -1;
+  const p = seen >= 0 ? st.g[seen] : null;
+  if (p && p.k == "K" && p.c == color) {
+    return seen;
+  }
+  for (let sq = 0; sq < 64; sq++) {
+    const q = st.g[sq];
+    if (q && q.k == "K" && q.c == color) {
+      st.kings = Object.assign({}, st.kings, { [color]: sq });
+      return sq;
+    }
+  }
+  return -1;
 }
 
 export function inCheck(st, color) {
@@ -673,13 +731,13 @@ function stepOnFire(st, sq, mover) {
     p.burn == 0 &&
     st.fire.some((f) => f.sq == sq && f.c != p.c)
   ) {
-    p.burn = p.c == mover ? 2 : 1;
+    own(st, sq).burn = p.c == mover ? 2 : 1;
   }
 }
 
 // A parasite crawls into the piece on `sq`, which changes sides.
 function infest(st, sq, color) {
-  const host = st.g[sq];
+  const host = own(st, sq);
   host.c = color;
   host.par = PARASITE_BURST;
   host.hook = 0;
@@ -688,12 +746,33 @@ function infest(st, sq, color) {
 // The end of `mover`'s turn: its powers recharge, its burning pieces turn to
 // ash, the hooks it threw let go a turn later and the enemy's fire trails go
 // out.
-function finishTurn(st, mover) {
-  st.g.forEach((p, sq) => {
+// The squares of a finished state with a piece whose cooldown, hook, fire or
+// parasite still counts down. Kept on the state, which does not change.
+function timerSquares(st) {
+  if (!st.timers) {
+    st.timers = [];
+    for (let sq = 0; sq < 64; sq++) {
+      const p = st.g[sq];
+      if (p && (p.cd > 0 || p.par > 0 || p.burn > 0 || p.hook > 0)) {
+        st.timers.push(sq);
+      }
+    }
+  }
+  return st.timers;
+}
+
+// `squares`: every square that can hold a piece with a timer, each once.
+function finishTurn(st, mover, squares) {
+  for (const sq of squares) {
+    let p = st.g[sq];
     if (!p) {
-      return;
+      continue;
     }
     if (p.c == mover) {
+      if (p.cd == 0 && p.par <= 0 && p.burn == 0) {
+        continue;
+      }
+      p = own(st, sq);
       if (p.cd > 0) {
         p.cd--;
       }
@@ -707,9 +786,9 @@ function finishTurn(st, mover) {
         }
       }
     } else if (p.hook > 0) {
-      p.hook--;
+      own(st, sq).hook--;
     }
-  });
+  }
   st.fire = st.fire.filter((f) => f.c == mover);
 }
 
@@ -734,6 +813,8 @@ function updateCastling(st) {
 // own king in check.
 function play(st, m) {
   const ns = cloneState(st);
+  // The squares this move can change (the others keep their pieces).
+  const touched = [m.from, m.to];
   const mover = st.turn;
   let reset = false;
   ns.ep = -1;
@@ -763,6 +844,7 @@ function play(st, m) {
         const rookTo = at(m.castle == "k" ? 5 : 3, row);
         ns.g[rookTo] = ns.g[rookFrom];
         ns.g[rookFrom] = null;
+        touched.push(rookTo);
       }
       if (p.k == "K" && p.c == BLACK) {
         ns.castle.k = ns.castle.q = false;
@@ -789,7 +871,7 @@ function play(st, m) {
       if (target.frozen) {
         ns.g[m.to] = null;
       } else {
-        target.frozen = true;
+        own(ns, m.to).frozen = true;
       }
       reset = true;
       break;
@@ -798,8 +880,9 @@ function play(st, m) {
       const victim = ns.g[m.to];
       ns.g[m.to] = null;
       ns.g[m.land] = victim;
-      victim.hook = 2;
-      ns.g[m.from].cd = HOOK_RELOAD;
+      own(ns, m.land).hook = 2;
+      touched.push(m.land);
+      own(ns, m.from).cd = HOOK_RELOAD;
       stepOnFire(ns, m.land, mover);
       break;
     }
@@ -812,10 +895,11 @@ function play(st, m) {
       for (const sq of infernoSquares(m.from, mover)) {
         const p = ns.g[sq];
         if (targetable(p, mover) && p.burn == 0) {
-          p.burn = 1;
+          own(ns, sq).burn = 1;
+          touched.push(sq);
         }
       }
-      ns.g[m.from].cd = INFERNO_RECHARGE;
+      own(ns, m.from).cd = INFERNO_RECHARGE;
       break;
     }
     case "charge": {
@@ -823,13 +907,15 @@ function play(st, m) {
       const victim = ns.g[m.to];
       ns.g[m.from] = null;
       ns.g[m.stop] = brute;
-      brute.cd = CHARGE_RECHARGE;
+      own(ns, m.stop).cd = CHARGE_RECHARGE;
+      touched.push(m.stop);
       ns.g[m.to] = null;
       if (m.behind >= 0) {
         const behind = ns.g[m.behind];
         if (!behind) {
           ns.g[m.behind] = victim;
           stepOnFire(ns, m.behind, mover);
+          touched.push(m.behind);
         } else if (behind.k != "K") {
           ns.g[m.behind] = null;
         }
@@ -857,7 +943,13 @@ function play(st, m) {
       return null;
   }
   ns.half = reset ? 0 : ns.half + 1;
-  finishTurn(ns, mover);
+  const squares = timerSquares(st).slice();
+  for (const sq of touched) {
+    if (!squares.includes(sq)) {
+      squares.push(sq);
+    }
+  }
+  finishTurn(ns, mover, squares);
   if (inCheck(ns, mover)) {
     return null;
   }

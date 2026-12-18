@@ -76,14 +76,19 @@ function evaluate(st) {
   return st.turn == "w" ? score : -score;
 }
 
-// The material balance for White, to find the moves that change it.
+// The material balance for White, to find the moves that change it. It is
+// kept on the state, which does not change once it is made.
 function materialOf(st) {
+  if (st.material !== undefined) {
+    return st.material;
+  }
   let n = 0;
   for (const p of st.g) {
     if (p) {
       n += p.c == "w" ? pieceValue(p) : -pieceValue(p);
     }
   }
+  st.material = n;
   return n;
 }
 
