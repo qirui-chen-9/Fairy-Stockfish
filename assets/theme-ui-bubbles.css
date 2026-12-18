@@ -1,0 +1,36 @@
+:root {
+  color-scheme: dark;
+  --bg: #061a2e;
+  --surface: rgba(10, 34, 58, 0.82);
+  --surface2: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.12);
+  --border2: rgba(255, 255, 255, 0.2);
+  --text: #eaf4ff;
+  --muted: #a9c0d8;
+  --faint: #6f89a3;
+  --accent: #4fd1e6;
+  --accent-hover: #6fdcee;
+  --accent-ink: #04202a;
+  --accent-soft: rgba(79, 209, 230, 0.18);
+  --accent-soft2: rgba(79, 209, 230, 0.32);
+  --good: #5fb573;
+  --bad: #e06a52;
+  --warn: #d9a03a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+#pagebackground {
+  background: linear-gradient(180deg, #03101f 0%, #0a2a4a 100%);
+}
+
+html {
+  background: transparent;
+}
+
+.topbar,
+.panel,
+.drawer,
+.dialog {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}

@@ -1,0 +1,104 @@
+:root {
+  --bg: #f3f6fb;
+  --surface: #ffffff;
+  --surface2: #e9eef7;
+  --border: #dbe3ef;
+  --border2: #c6d2e3;
+  --text: #16213a;
+  --muted: #5d6b85;
+  --faint: #98a4b8;
+  --accent: #2563eb;
+  --accent2: #1a45a2;
+  --accent-hover: #1d4fd8;
+  --accent-ink: #ffffff;
+  --accent-soft: #dbe7ff;
+  --accent-soft2: #bcd1ff;
+  --button-active: #777;
+  --r: 12px;
+  --rc: 18px;
+}
+
+.topbar,
+.panel,
+.drawer,
+.dialog,
+#moveselectiondialog {
+  background: linear-gradient(to bottom, var(--surface), var(--surface2));
+}
+
+div.popup {
+  background-color: transparent;
+  background: linear-gradient(to bottom, var(--surface), var(--surface2));
+}
+
+button, .btn {
+  background: linear-gradient(to bottom, var(--surface), var(--surface2));
+  background-blend-mode: overlay;
+  background-color: transparent;
+}
+
+button:hover,
+.btn:hover {
+  background: linear-gradient(to bottom, var(--surface), var(--surface2));
+  background-color: var(--surface);
+  text-decoration: none;
+  color: var(--text);
+}
+
+button:active {
+  background: linear-gradient(to bottom, var(--surface), var(--surface2));
+  background-color: var(--button-active);
+}
+
+button.primary {
+  background: linear-gradient(to bottom, var(--accent), var(--accent2));
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--accent-ink);
+}
+
+button.primary:hover {
+  background: linear-gradient(to bottom, var(--accent), var(--accent2));
+  background-color: var(--accent-hover);
+}
+
+button.soft {
+  background: linear-gradient(to bottom, var(--accent-soft), var(--accent-soft2));
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--accent);
+}
+
+button.soft:hover {
+  background: linear-gradient(to bottom, var(--accent-soft), var(--accent-soft2));
+  background-color: var(--accent-soft2);
+}
+
+.analysistoggle.on {
+  background: linear-gradient(to bottom, var(--surface), var(--surface2));
+  background-color: var(--accent-soft2);
+  border-color: var(--accent-soft2);
+  color: var(--accent);
+}
+
+select {
+  background-color: transparent;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236f6a60' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>"), linear-gradient(to bottom, var(--surface), var(--surface2));
+  background-repeat: no-repeat;
+  background-position: right 10px center, center;
+}
+
+#enginemanagementpopup-background,
+#enginesetuppopup-background,
+#enginesettingspopup-background,
+#loadsavedgamespopup-background {
+  background: linear-gradient(to bottom, var(--surface), var(--surface2));
+  background-color: transparent;
+}
+
+#enginemanagementpopup,
+#enginesetuppopup,
+#enginesettingspopup,
+#loadsavedgamespopup {
+  background-color: transparent;
+}

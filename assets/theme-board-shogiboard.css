@@ -1,0 +1,29 @@
+.shogiboard.board9x9 cg-board::before {
+  background-image: url('images/board/shogi/shogi.svg');
+  width: 100%;
+  height: 100%;
+}
+
+.shogiboard.board9x9 .cg-wrap.manipulable.orientation-white, .shogiboard.board9x9 .cg-wrap.manipulable.orientation-black {
+  width: 587px;
+  height: 640px;
+  position: relative;
+  display: block;
+}
+
+.shogiboard.board9x9 .cg-wrap.micro {
+    width: calc(587px * 0.5);
+    height: calc(640px * 0.5);
+    position: relative;
+    display: block;
+}
+
+.shogiboard.board9x9 .cg-wrap piece {
+  position: absolute;
+  margin-left: -2px;
+}
+
+.shogiboard.board9x9 .cg-wrap.micro piece {
+    position: absolute;
+    margin-left: -1px;
+}
